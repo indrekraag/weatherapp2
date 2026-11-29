@@ -1,45 +1,13 @@
 {
   "source": "Elering / Nord Pool day-ahead (EE)",
   "source_url": "https://dashboard.elering.ee/api/nps/price",
-  "fetched_at": "2026-11-29T02:23:08+00:00",
+  "fetched_at": "2026-11-29T10:44:51+00:00",
   "vat_pct": 24,
   "currency_note": "eur_mwh excludes VAT; snt/kWh = eur_mwh/10, then * (1+vat/100)",
   "prices": [
     {
-      "ts": 1795827600,
-      "eur_mwh": 113.0
-    },
-    {
-      "ts": 1795831200,
-      "eur_mwh": 148.06
-    },
-    {
-      "ts": 1795834800,
-      "eur_mwh": 144.25
-    },
-    {
-      "ts": 1795838400,
-      "eur_mwh": 127.83
-    },
-    {
-      "ts": 1795842000,
-      "eur_mwh": 99.94
-    },
-    {
-      "ts": 1795845600,
-      "eur_mwh": 119.16
-    },
-    {
-      "ts": 1795849200,
-      "eur_mwh": 110.89
-    },
-    {
-      "ts": 1795852800,
-      "eur_mwh": 121.47
-    },
-    {
       "ts": 1795856400,
-      "eur_mwh": 121.65
+      "eur_mwh": 138.6
     },
     {
       "ts": 1795860000,
