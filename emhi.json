@@ -1,8 +1,8 @@
 {
   "source": "EMHI / Estonian Weather Service",
   "source_url": "https://www.ilmateenistus.ee/ilma_andmed/xml/observations.php",
-  "observation_time": "2026-12-05T21:29:45+00:00",
-  "fetched_at": "2026-12-05T21:29:45.758782+00:00",
+  "observation_time": "2026-12-06T02:36:15+00:00",
+  "fetched_at": "2026-12-06T02:36:15.645588+00:00",
   "stations": {
     "26124": {
       "name": "Lääne-Nigula",
@@ -10,19 +10,19 @@
       "latitude": 58.951083333359826,
       "longitude": 23.81566666709052,
       "phenomenon": "Light rain",
-      "visibility": 8.0,
+      "visibility": 5.0,
       "precipitations": 0.1,
-      "airpressure": 1029.5,
-      "relativehumidity": 97.7,
-      "airtemperature": 2.8,
-      "winddirection": 207.0,
-      "windspeed": 5.9,
-      "windspeedmax": 7.0,
+      "airpressure": 1027.0,
+      "relativehumidity": 98.6,
+      "airtemperature": 3.4,
+      "winddirection": 217.0,
+      "windspeed": 4.7,
+      "windspeedmax": 5.8,
       "waterlevel": null,
       "waterlevel_eh2000": null,
       "watertemperature": null,
       "uvindex": null,
-      "sunshineduration": 20.0,
+      "sunshineduration": 0.0,
       "globalradiation": null
     },
     "26123": {
@@ -32,32 +32,22 @@
       "longitude": 23.55527777777778,
       "phenomenon": null,
       "visibility": null,
-      "precipitations": 0.1,
-      "airpressure": 1029.4,
-      "relativehumidity": 98.2,
-      "airtemperature": 3.1,
-      "winddirection": 206.0,
-      "windspeed": 2.5,
-      "windspeedmax": 4.0,
+      "precipitations": 0.2,
+      "airpressure": 1027.1,
+      "relativehumidity": 99.6,
+      "airtemperature": 3.7,
+      "winddirection": 219.0,
+      "windspeed": 2.8,
+      "windspeedmax": 4.6,
       "waterlevel": null,
       "waterlevel_eh2000": null,
       "watertemperature": null,
       "uvindex": 0.0,
       "sunshineduration": null,
-      "globalradiation": -2.587
+      "globalradiation": -2.432
     }
   },
-  "warnings": [
-    {
-      "event": "Fog Level 1",
-      "severity": "Moderate",
-      "areaDesc": "Lääne county",
-      "onset": "2026-12-05T10:00:00+00:00",
-      "expires": "2026-12-05T22:00:00+00:00",
-      "urgency": "Immediate",
-      "certainty": "Observed"
-    }
-  ],
+  "warnings": [],
   "warnings_ok": true,
   "warnings_source": "MeteoAlarm / Estonian Environment Agency CAP feed",
   "warnings_target_counties": [
