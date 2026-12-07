@@ -3,7 +3,8 @@
 Personal PWA weather screen for our country house in Madise, western Estonia (58.81627°N, 23.74447°E). One self-contained HTML file served by GitHub Pages, installable to iPhone/Android home screens as a fullscreen web app.
 
 - **Repo:** https://github.com/indrekraag/weatherapp2
-- **Live:** https://indrekraag.github.io/weatherapp2/
+- **Live (since 2026-12-07):** the owner's VPS, `https://ilm.indrekraag.ee/<secret>/` — the full address is in the untracked file `.phone-url` (gitignored; never write the secret path into a tracked file or a commit message). Files in `/var/www/ilm/phone/`, deployed with `sh server/deploy-phone.sh`.
+- **Old address, still up during the switch:** https://indrekraag.github.io/weatherapp2/ (GitHub Pages, updated by `git push`). Phones installed from it keep using it until the icon is removed and re-added from the new address.
 - **Local folder:** `/Users/indrekraag/wa2/`
 
 This file is the project bible. **Read it in full at the start of every session before doing anything else.** It auto-loads in Claude Code when you work in this folder. Update it whenever something non-obvious changes.
@@ -62,7 +63,7 @@ All endpoints listed below are confirmed CORS-open from `indrekraag.github.io` *
   - **NB 2 — always check `measurement_time`.** A 200 is not evidence of live data here, and neither is the fact that *we* just fetched. `renderKurevere()` dims the chip and appends an age tag past 6 h (`STATION_STALE_AFTER_MIN`). This is the **only** guard in this build — unlike wa1 there is no bridge to catch it server-side.
   - **NB 3:** tarktee migrated `mnt.ee → transpordiamet.ee` (~2026-06-04). The old host 301-redirects, but its redirect response carries **no CORS headers**, so an in-browser cross-origin fetch to the old URL breaks. Always use the new canonical host directly.
   - Other DATEX endpoints under `/api/v1/datex/…` require auth (cookie-based) and have **no CORS** — only the ArcGIS REST endpoints are open.
-- **EMHI (Estonian Weather Service)** `ilmateenistus.ee/ilma_andmed/xml/observations.php` — **CORS-closed, Cloudflare-bot-protected**. We bridge it via GitHub Actions (see Architecture below). Has 152 stations including Lääne-Nigula (WMO 26124), Haapsalu (26123), and many more.
+- **EMHI (Estonian Weather Service)** `ilmateenistus.ee/ilma_andmed/xml/observations.php` — **CORS-closed, Cloudflare-bot-protected**. Bridged: since 2026-12-07 by a cron job on the VPS (every 10 min, scripts in the wa1 repo, `~/wa1/server/README.md`) writing `/var/www/ilm/data/emhi.json` + `nps.json`, served to the page as `data/…` next to it; on github.io still by the GitHub Actions bridge (see Architecture below). Has 152 stations including Lääne-Nigula (WMO 26124), Haapsalu (26123), and many more.
 - **MeteoAlarm** `feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-estonia` — Pan-European warning aggregator, CAP/ATOM format. **CORS-closed** — same GH Actions bridge. (Tip: Accept header must be `*/*` — strict `application/atom+xml` returns 406.)
 - **Elering** `dashboard.elering.ee/api/nps/price?start=…&end=…` — Nord Pool day-ahead electricity spot price, EE bidding zone (`data.ee[]`, €/MWh **ex-VAT**, now 15-min resolution). Free, no key. **CORS-closed** → same GH Actions bridge (`scripts/fetch_nps.py` → `data/nps.json`). The PWA converts to snt/kWh incl VAT client-side. (elektrikell.ee resells the same data via its own private `gridio.energy` backend — not usable directly.)
 - **Local astronomy** — sun rise/set + altitude/azimuth via Meeus simplified algorithm; moon ecliptic position via leading-term Brown lunar theory; moonrise/set by iterating 10-min altitude crossings.
@@ -82,6 +83,8 @@ If you ever want raw EMHI station readings without going through our bridge, you
 ├── scripts/
 │   └── fetch_emhi.py                   # CORS bridge: fetches EMHI + MeteoAlarm,
 │                                       # writes data/emhi.json with stations + warnings
+├── server/
+│   └── deploy-phone.sh                 # copies the app to the VPS (see Deployment)
 ├── screenshots.py                      # Playwright multi-viewport screenshotter
 ├── .github/workflows/emhi.yml          # cron */15 + workflow_dispatch + push trigger;
 │                                       # runs fetch_emhi.py; force-pushes emhi.json to
@@ -99,7 +102,7 @@ If you ever want raw EMHI station readings without going through our bridge, you
    - `fetchPollen()` → Open-Meteo air quality
    - `fetchKpForecast()` / `fetchOvation()` / `fetchSolarWind()` → NOAA SWPC
    - `fetchKurevere()` → tarktee ArcGIS REST (road weather station)
-   - `fetchLaaneNigula()` → first tries same-origin `data/emhi.json` (for local dev), falls back to `raw.githubusercontent.com/indrekraag/weatherapp2/data/emhi.json` (production). Single fetch populates **three** UI areas via the same payload: Lääne-Nigula station, Haapsalu station, and the meteo warning row.
+   - `fetchLaaneNigula()` → `fetchBundle()` picks the source by host: on `*.indrekraag.ee` (the VPS, `ON_OWN_SERVER`) **only** `data/emhi.json` next to the page, never GitHub; on `*.github.io` (`ON_GH_PAGES`) only `raw.githubusercontent.com/indrekraag/weatherapp2/data/emhi.json`; anywhere else (local dev) `data/emhi.json` if < 90 min old, else the raw URL. `fetchNps()` the same with `nps.json`. Single fetch populates **three** UI areas via the same payload: Lääne-Nigula station, Haapsalu station, and the meteo warning row.
 4. Every successful response is saved via `saveCache(key, data)` with a 6 h TTL.
 5. setInterval re-fetches each source on its own cadence (see Conventions).
 
@@ -123,7 +126,7 @@ If you ever want raw EMHI station readings without going through our bridge, you
   - Sun countdown DOM tick: 1 s
   - Full page reload: 60 min, only after a successful HEAD check (never offline — an offline reload used to land on the browser's error page)
 - **Data age:** the hero bar's second line reads `ilm HH:MM` (amber with `X t vana` past 45 min; hero dimmed past 2 h); EMHI chips carry an age tag past 90 min and dim past 6 h; Kurevere likewise; an undated reading counts as old
-- **Storage keys** are prefixed `wa2.` (STORE_PREFIX, one-time migration from `wx.*`): wa1 and wa2 share the indrekraag.github.io origin and used to overwrite each other's caches; ⟲ now clears only wa2's own keys, caches and worker
+- **Storage keys** are prefixed `wa2.` (STORE_PREFIX, one-time migration from `wx.*`): wa1 and wa2 share the indrekraag.github.io origin — and on the VPS the ilm.indrekraag.ee origin — and used to overwrite each other's caches; ⟲ now clears only wa2's own keys, caches (`wa2-shell-*`) and worker (scope = its own folder). The `wx.*` → `wa2.*` migration runs **only on github.io**: on the VPS any bare `wx.*` key is the kiosk's. (wa1's own ⟲ still deletes every cache and worker on the origin, wa2's included — harmless, wa2 re-registers on the next load; only matters in a browser that opened both.)
 - **Pair-card alignment:** Päike and Kuu share `.card-hero` class so their first data row (Tõus) lines up across both cards
 - **Pair-card alignment:** Õietolm and Virmalised share the icon-as-left-rail row layout for consistency
 - **No sideways scrolling inside a page** (it would fight the pager): the 7-day is a vertical list, charts read a value on TAP (no drag), the map is locked until 'Liiguta', the radar scrubber has touch-action:none.
@@ -179,7 +182,15 @@ Writes all 7 PNGs (180, 192, 512, 512-maskable, 16, 32, apple-touch-icon=180). E
 
 ## Deployment
 
-Push to `main` → GitHub Pages serves automatically. Propagation usually <1 min.
+**VPS (the live address, since 2026-12-07):**
+
+```bash
+sh server/deploy-phone.sh
+```
+
+Copies `index.html`, `sw.js`, `manifest.json` and the six icons the page and manifest load (`apple-touch-icon`, `favicon-16/32`, `icon-192`, `icon-512`, `icon-512-maskable`) to `root@77.42.127.225:/var/www/ilm/phone/`, root-owned, files 644 / dirs 755, then prints the build stamp, the HTTP status of the address in `.phone-url` and the version it serves. nginx (set up outside this repo) serves that folder at `<secret>/` and `/var/www/ilm/data/` at `<secret>/data/`, `Cache-Control: no-cache`, `Referrer-Policy: no-referrer`; everything outside the secret path is 404. If the page starts loading a new local file, add it to the script. The iPad kiosk (wa1) is on the same origin under its own secret path — see Conventions › Storage keys.
+
+**GitHub Pages (old address, until it is switched off):** push to `main` → served automatically. Propagation usually <1 min.
 
 ```bash
 git add -A
@@ -228,11 +239,39 @@ print('orphans:', sorted(refs - ids))"
 
 ## Current state
 
+**2026-12-07:** v3.1.0 — also served from the VPS at a private address (see the top of this file). GitHub Pages still serves the same build for phones that have not re-installed yet.
+
 **2026-09-30:** v3.0.0 — the five-page swipe redesign is live on top of the v2.0.0 audit fixes (see What the app shows and Recent changes). Everything below this paragraph describes the pre-redesign history.
 
 **Status:** `index.html` is now a fully-external redesign (`redesign_90`, `6a67369`) replacing the prior in-repo Preset 11 build. The visual system, CSS architecture, and likely much of the JS has been rewritten by Indrek outside this repo (filename pattern `~/Downloads/madise-redesign{N}.html` or `~/Downloads/madise-redesign_{N}.html` — both numbering styles in use). As of 2026-05-31 the JS render layer **has** been read/edited (icon + rain-threshold work, see below) — confirmed the file is a fully functional app (~4150 lines, single main `<script>` block). Key render fns: `currentSkyText`, `weatherCodeToSVG`, `skyIconSVG`, `renderPrecipTypes`, `renderDaily`. `renderHourly` is an **empty stub** ("hourly-strip removed — now bar charts in forecast-card"), so the hourly weather-symbol surface is the 3-hourly **precip-type row** (`renderPrecipTypes`). **2026-05-31/06-01:** added a tappable **7-day → day-detail bottom sheet** (`openDaySheet`/`_buildDayPanel`/`_hourSliceForDay`/`_wireSparkTap`, `WX_LAST` global) — see Recent changes — plus precip-aware icons (`skyIconSVG` + `RAIN_MIN_MM`) and the Erik Flowers glyph set. HEAD `fb0fc0e`. The old CSS-class conventions (`.wx-cond-line`, `.wx-meta`, `.card-hero`, `--label-col`) are stale; the CSS layer is still un-audited. The prior in-repo build is preserved at `indexvana.html` on remote (created via the GitHub web UI as a backup before the swap to `redesign3`). Live: https://indrekraag.github.io/weatherapp2/
 
 A local `python3 -m http.server 8123` runs persistently in `~/wa2/` for phone preview — when on regular WiFi the iPhone reaches the Mac at `http://192.168.1.209:8123` (Mac LAN IP), not the hotspot-only `172.20.10.8`.
+
+## Recent changes (2026-12-07 — served from the VPS, v3.1.0)
+
+- The app now also lives at `https://ilm.indrekraag.ee/<secret>/` (address in
+  `.phone-url`, gitignored), deployed by the new `server/deploy-phone.sh`.
+  It reads `data/emhi.json` and `data/nps.json` next to the page — written
+  every 10 min by the VPS cron (`~/wa1/server/README.md`) — and makes no
+  request to github.io or raw.githubusercontent.com (`ON_OWN_SERVER` in
+  `fetchBundle`). Kurevere is unchanged: fetched from tarktee in the browser.
+- `migrateStorage` runs only on github.io, so on the shared VPS origin it can
+  never move the kiosk's `wx.*` keys into wa2's.
+- `manifest.json` and `sw.js` needed no change: `start_url`, `scope` and icon
+  paths were already relative, and the worker registers `sw.js` relative to
+  the page (scope = `<secret>/`).
+- Verified in Chromium at 390 × 844 (Europe/Tallinn): five pages render,
+  feeds 3 min old, 0 failed requests, 0 console errors, 0 GitHub requests,
+  worker scope `…/<secret>/`, manifest + 6 icons 200, offline reload shows
+  the app; a planted `wx.weather` key survives wa2's load.
+- **To switch a phone:** remove the old Madise icon, open the new address in
+  Safari (iPhone) / Chrome (Android), Share → Add to Home Screen (iPhone) or
+  ⋮ → Add to Home screen / Install app (Android). Cached data does not carry
+  over (new origin); it refills on the first open.
+- **Before GitHub Pages / the `emhi.yml` workflow are switched off:** every
+  phone must be re-installed from the new address — the old icon would show
+  the browser's error page, and with the workflow off its EMHI/price data
+  stops. A private repo also makes raw.githubusercontent.com return 404.
 
 ## Recent changes (2026-09-30e — no double-tap zoom, v3.0.3)
 
@@ -788,6 +827,7 @@ The Hetkeilm card has three vertical contexts that all line up at x=105:
 - [x] Render road state on the Kurevere chip (2026-09-30; `grip_factor` doesn't exist on the tram layer)
 - [x] Age check on the EMHI chips (2026-09-30)
 - [ ] Verify the new home-screen icon on the actual iPhone after re-installing as a web app
+- [ ] Re-install the home-screen icon on every phone from the VPS address (2026-12-07), then switch off GitHub Pages, the `emhi.yml` workflow and the VPS cron that dispatches it, and make the repo private
 - [ ] Smoke-test on a real Android device (Indrek has Android users)
 - [ ] Decide whether to add the iOS Badging API (`navigator.setAppBadge(temp)`) for a small numeric badge on the home-screen icon — discussed and parked
 - [ ] Decide whether a native iOS widget (Capacitor + WidgetKit) is worth pursuing for a true live-temperature widget — parked, big complexity jump

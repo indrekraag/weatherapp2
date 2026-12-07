@@ -2237,8 +2237,8 @@ html.sim-sa .sim-home {
  *     redesign; APP_BUILT — 'DD.MM HH:MM' Tallinn time of the commit. A
  *     stale stamp makes a successful deploy look like it never landed.
  *     Bump SHELL_CACHE in sw.js only when sw.js itself changes. */
-var APP_VERSION = 'v3.0.3';
-var APP_BUILT   = '30.09 16:00';
+var APP_VERSION = 'v3.1.0';
+var APP_BUILT   = '07.12 17:45';
 
 var CONFIG = { lat:58.81627, lng:23.74447, label:'Madise', weatherRefreshMs:5*60*1000 };
 var TODAY_SUNRISE_MS = null, TODAY_SUNSET_MS = null;
@@ -2459,8 +2459,9 @@ function hardRefreshTap(){
  * service-worker cache, unregisters its worker (so the reload goes straight
  * to the network and a fresh sw.js installs on the next load), and reloads.
  *
- * Only wa2's own: wa1 (the iPad kiosk, /weatherapp/) shares this origin —
- * indrekraag.github.io — and with it localStorage, Cache Storage and the
+ * Only wa2's own: wa1 (the iPad kiosk) shares this origin — on
+ * indrekraag.github.io (/weatherapp/) and on the VPS, ilm.indrekraag.ee
+ * (its own secret path) — and with it localStorage, Cache Storage and the
  * list of service-worker registrations. So: keys under STORE_PREFIX, caches
  * named 'wa2-shell-*' (and the May worker's 'ilmaradar-*'), and only the
  * registration whose scope is this page's folder. */
@@ -2603,6 +2604,11 @@ function cacheSavedAt(key){
  * its next fetch, and from here on the two never collide. */
 (function migrateStorage(){
   try {
+    // Only on github.io, where wa2 ran before the prefix. On the VPS origin
+    // (ilm.indrekraag.ee, since 2026-12-07) wa2 never wrote bare 'wx.*' keys:
+    // any there belong to the kiosk, which lives on that origin too, and
+    // moving them would empty its cache.
+    if(!/\.github\.io$/i.test(location.hostname)) return;
     if(localStorage.getItem(STORE_MIGRATED_KEY)) return;
     ['wx.weather', 'wx.pollen', 'wx.kpForecast', 'wx.ovation', 'wx.solarwind',
      'wx.kurevere', 'wx.laanenigula', 'wx.nps'].forEach(function(k){
@@ -5393,6 +5399,11 @@ var EMHI_REMOTE_URL = 'https://raw.githubusercontent.com/indrekraag/weatherapp2/
    the dev server answers 200 for it: use it only while it is recent, else
    ask the bridge and keep whichever copy is newer. */
 var ON_GH_PAGES = /\.github\.io$/i.test(location.hostname);
+/* On the VPS (ilm.indrekraag.ee, since 2026-12-07) data/ next to the page
+   IS the live feed: a cron job there rewrites emhi.json and nps.json every
+   10 min. Read only that — never the GitHub copy, which stops when the
+   repo goes private. A stale file shows under its own age tags. */
+var ON_OWN_SERVER = /(^|\.)indrekraag\.ee$/i.test(location.hostname);
 var LOCAL_DATA_FRESH_MIN = 90;
 
 function getJson(url, onData, onFail){
@@ -5412,6 +5423,7 @@ function getJson(url, onData, onFail){
 }
 function fetchBundle(localUrl, remoteUrl, onData, onFail){
   if(ON_GH_PAGES){ getJson(remoteUrl, onData, onFail); return; }
+  if(ON_OWN_SERVER){ getJson(localUrl, onData, onFail); return; }
   getJson(localUrl, function(local){
     var ms = isoMs(local.fetched_at);
     if(ms !== null && Date.now() - ms <= LOCAL_DATA_FRESH_MIN * 60000){ onData(local); return; }
