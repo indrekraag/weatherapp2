@@ -1547,13 +1547,19 @@ body { padding: 0; }
 .price-best b { color: var(--ok); font-weight: 600; }
 #p-hind .price-chart { flex: 1 1 auto; height: auto; min-height: 110px; margin-top: 16px; }
 @media (max-height: 720px) { #p-hind .price-chart { min-height: 96px; } }   /* 375 × 667 with pollen and aurora open */
-/* the cheapest three hours: a green band behind their bars */
-.price-band {
-  position: absolute; top: -4px; bottom: 0; pointer-events: none;
-  background: rgba(109,192,142,0.13); border-radius: 3px 3px 0 0;
-  box-shadow: inset 0 -2px 0 rgba(109,192,142,0.75);
+/* The cheap night and day blocks ahead (priceBlocks, PRICE_BLOCK_MODE): an
+   outline around each one's bars, a tag in the same green with a moon or
+   sun (priceBlockIcon) and the hours, '☾ 02–05', and green hour labels. */
+.price-cheap {
+  position: absolute; box-sizing: border-box;
+  border: 1.5px solid var(--ok); border-radius: 3px;
+  pointer-events: none;
 }
-/* value tags: the priciest hour ahead (coral) and the hour now */
+.price-axis > span.cheap { color: var(--ok); font-weight: 700; }
+/* a block tag lifted over taller neighbours: a stem down to its outline */
+.price-stem { position: absolute; width: 1px; background: rgba(109,192,142,0.7); pointer-events: none; }
+/* value tags: the cheap blocks (green), the priciest hour ahead (coral)
+   and the hour now */
 .price-bars > span .ptag {
   position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
   margin-bottom: 3px; padding: 2px 4px; border-radius: 4px; z-index: 2;
@@ -1564,6 +1570,11 @@ body { padding: 0; }
 }
 .price-bars > span .ptag.hi { color: #ff9a8c; border-color: rgba(236,123,110,0.55); }
 .price-bars > span .ptag.in { bottom: auto; top: 3px; margin-bottom: 0; }
+.price-bars > span .ptag.lo { color: var(--ok); border-color: rgba(109,192,142,0.6); }
+.price-bars > span .ptag .price-ico {
+  display: inline-block; width: 1em; height: 1em; vertical-align: top;
+  margin-right: 0.25em; overflow: visible;
+}
 .price-days { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
 .pd { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 6px 9px; border-radius: 10px; background: rgba(255,255,255,0.035); }
 .pd-l { font: 700 9px/1.2 -apple-system, "SF Pro Display", sans-serif; letter-spacing: 0.8px; text-transform: uppercase; color: var(--fg-3); }
@@ -2109,8 +2120,9 @@ html.sim-sa .sim-home {
 <section class="page" id="p-hind" data-slug="hind" aria-label="Hind">
   <!-- ELEKTRI HIND — Nord Pool day-ahead spot price (EE zone) via the
        Elering bridge on the 'data' branch (renderNps): 3 h behind, then
-       every published hour ahead; the cheapest 3 h ahead (a green band on
-       the chart), value tags on the hour now and the priciest hour ahead,
+       every published hour ahead; the cheapest 3 h ahead (the line over
+       the chart), the cheap night and day blocks (green outline, moon or
+       sun tag, green hours; only ≥ 15 % under the chart's mean), value tags on the hour now and the priciest hour ahead,
        a rule at midnight, negative prices below zero, and each day's
        cheapest and priciest hour underneath. The chart takes the height
        the page has left. -->
@@ -2237,8 +2249,8 @@ html.sim-sa .sim-home {
  *     redesign; APP_BUILT — 'DD.MM HH:MM' Tallinn time of the commit. A
  *     stale stamp makes a successful deploy look like it never landed.
  *     Bump SHELL_CACHE in sw.js only when sw.js itself changes. */
-var APP_VERSION = 'v3.1.0';
-var APP_BUILT   = '07.12 17:45';
+var APP_VERSION = 'v3.2.0';
+var APP_BUILT   = '09.12 10:18';
 
 var CONFIG = { lat:58.81627, lng:23.74447, label:'Madise', weatherRefreshMs:5*60*1000 };
 var TODAY_SUNRISE_MS = null, TODAY_SUNSET_MS = null;
@@ -5527,12 +5539,117 @@ function priceDayStats(byTs, off){
   }
   return count >= 20 ? { lo: lo, hi: hi } : null;
 }
+/* The cheap blocks on the chart (v3.2.0, ported from the iPad kiosk's
+ * v1.7.0): PRICE_BLOCK_H whole hours in a row, all still to come (not the
+ * hour under way), with the lowest sum; the earlier one on a tie; -1 when
+ * no such block is left. kind limits the hours: 'night' = all within
+ * PRICE_DAY_TO–PRICE_DAY_FROM local (it may cross midnight: 23, 00, 01),
+ * 'day' = all within PRICE_DAY_FROM–PRICE_DAY_TO, 'any' = no limit. A
+ * block straddling 07 or 23 is neither night nor day.
+ * items: renderNps's {date, snt, isPast, isNow}.
+ *
+ * PRICE_BLOCK_MODE: 'both' marks the cheapest night block (moon tag) and
+ * the cheapest day block (sun tag); 'any' one block, the cheapest anywhere.
+ * A block is marked only when it is worth planning around: its mean at
+ * least PRICE_BLOCK_MIN_SAVING (15 %) below the mean of every hour on the
+ * chart. On a flat day nothing is marked. */
+var PRICE_BLOCK_H = 3, PRICE_DAY_FROM = 7, PRICE_DAY_TO = 23;
+var PRICE_BLOCK_MODE = 'both';        // 'both' | 'any'
+var PRICE_BLOCK_MIN_SAVING = 0.15;    // block mean ≤ chart mean − 15 % of |chart mean|
+function priceHourKind(h){ return h >= PRICE_DAY_FROM && h < PRICE_DAY_TO ? 'day' : 'night'; }
+function cheapestPriceBlock(items, kind){
+  kind = kind || 'any';
+  var best = -1, bestSum = Infinity;
+  for(var i = 0; i + PRICE_BLOCK_H <= items.length; i++){
+    var sum = 0, ok = true;
+    for(var k = 0; k < PRICE_BLOCK_H && ok; k++){
+      var x = items[i + k];
+      if(x.isPast || x.isNow || !isNum(x.snt) ||
+         (kind !== 'any' && priceHourKind(x.date.getHours()) !== kind) ||
+         (k > 0 && x.date.getTime() - items[i + k - 1].date.getTime() !== 3600000)) ok = false;
+      else sum += x.snt;
+    }
+    if(ok && sum < bestSum - 1e-9){ best = i; bestSum = sum; }
+  }
+  return best;
+}
+/* 'night' or 'day' when all the block's hours are of that kind, else ''. */
+function priceBlockKind(items, i){
+  var kind = priceHourKind(items[i].date.getHours());
+  for(var k = 1; k < PRICE_BLOCK_H; k++){
+    if(priceHourKind(items[i + k].date.getHours()) !== kind) return '';
+  }
+  return kind;
+}
+/* The mean of every hour on the chart with a numeric price; null if none. */
+function priceChartMean(items){
+  var sum = 0, cnt = 0;
+  items.forEach(function(x){ if(isNum(x.snt)){ sum += x.snt; cnt++; } });
+  return cnt ? sum / cnt : null;
+}
+/* Does the block starting at i clear the threshold? */
+function priceBlockWorthIt(items, i, mean){
+  if(mean === null) return false;
+  var sum = 0;
+  for(var k = 0; k < PRICE_BLOCK_H; k++) sum += items[i + k].snt;
+  return sum / PRICE_BLOCK_H <= mean - PRICE_BLOCK_MIN_SAVING * Math.abs(mean) + 1e-9;
+}
+/* The blocks to mark under mode (default PRICE_BLOCK_MODE): [{idx, kind}],
+ * the sooner first; empty when none is left or none is cheap enough. kind
+ * is '' only in 'any' mode, for a block across 07 or 23 (no icon then). */
+function priceBlocks(items, mode){
+  var kinds = (mode || PRICE_BLOCK_MODE) === 'any' ? ['any'] : ['night', 'day'];
+  var mean = priceChartMean(items), out = [];
+  kinds.forEach(function(kd){
+    var i = cheapestPriceBlock(items, kd);
+    if(i >= 0 && priceBlockWorthIt(items, i, mean)) out.push({ idx: i, kind: priceBlockKind(items, i) });
+  });
+  out.sort(function(a, b){ return a.idx - b.idx; });
+  return out;
+}
+/* '13–16': the block's first hour to the hour it ends (from epoch time,
+ * so a DST night still reads right). */
+function cheapBlockText(items, i){
+  var s = items[i].date, e = new Date(s.getTime() + PRICE_BLOCK_H * 3600000);
+  return pad(s.getHours()) + '–' + pad(e.getHours());
+}
+/* A crescent moon ('night') or a sun ('day'), 1em square, in currentColor;
+ * null for any other kind. */
+function priceBlockIcon(kind){
+  if(kind !== 'night' && kind !== 'day') return null;
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('class', 'price-ico');
+  svg.setAttribute('aria-hidden', 'true');
+  if(kind === 'night'){
+    var moon = document.createElementNS(NS, 'path');
+    moon.setAttribute('d', 'M7.13 1.56A6.5 6.5 0 1 0 14.44 8.87A5.2 5.2 0 0 1 7.13 1.56Z');
+    moon.setAttribute('fill', 'currentColor');
+    svg.appendChild(moon);
+  } else {
+    var disc = document.createElementNS(NS, 'circle');
+    disc.setAttribute('cx', '8'); disc.setAttribute('cy', '8'); disc.setAttribute('r', '3.4');
+    disc.setAttribute('fill', 'currentColor');
+    svg.appendChild(disc);
+    var rays = document.createElementNS(NS, 'path');
+    rays.setAttribute('d', 'M8 0.8V3M8 13V15.2M0.8 8H3M13 8H15.2' +
+                           'M2.9 2.9L4.5 4.5M11.5 11.5L13.1 13.1M2.9 13.1L4.5 11.5M11.5 4.5L13.1 2.9');
+    rays.setAttribute('stroke', 'currentColor');
+    rays.setAttribute('stroke-width', '1.6');
+    rays.setAttribute('stroke-linecap', 'round');
+    rays.setAttribute('fill', 'none');
+    svg.appendChild(rays);
+  }
+  return svg;
+}
 /* The price card (prototype C's, on this build's fixed price logic):
  * 3 h behind, then every published hour ahead; 'Odavaim 3 h' (the cheapest
- * three hours in a row from now, also a green band on the chart); value
- * tags on the hour now and the priciest hour ahead; a rule at midnight
- * with 'homme'; negative prices below zero; today's and tomorrow's
- * cheapest and priciest hour underneath. */
+ * three hours in a row from now, as text); the cheap night and day blocks
+ * (priceBlocks: a green outline, a moon or sun tag, green hour labels);
+ * value tags on the hour now and the priciest hour ahead; a rule at
+ * midnight with 'homme'; negative prices below zero; today's and
+ * tomorrow's cheapest and priciest hour underneath. */
 function renderNps(data){
   try{
     var barsEl = byId('price-spark'), gridEl = byId('price-grid'), axisEl = byId('price-axis');
@@ -5584,6 +5701,15 @@ function renderNps(data){
       if(!x.isPast && (peakIdx < 0 || x.snt > items[peakIdx].snt)) peakIdx = k;
     });
     var maxV = items[maxIdx].snt, minV = items[minIdx].snt;
+    // The cheap night and day blocks ahead (priceBlocks): outlined, tagged
+    // and their hour labels green.
+    var blocks = priceBlocks(items);
+    function inBlock(i){
+      for(var b = 0; b < blocks.length; b++){
+        if(i >= blocks[b].idx && i < blocks[b].idx + PRICE_BLOCK_H) return true;
+      }
+      return false;
+    }
 
     // Nice Y scale + step for the gridlines/labels.
     var step = maxV <= 10 ? 2 : maxV <= 20 ? 5 : maxV <= 60 ? 10 : 20;
@@ -5651,19 +5777,14 @@ function renderNps(data){
 
     // The cheapest three hours in a row from the hour now on — when to run
     // the machines. Upcoming hours are consecutive (a gap ends the chart).
-    // A green band behind them on the chart; bar k starts at k·(W + gap)/n.
+    // Said in the line over the chart; on the chart itself only the cheap
+    // night and day blocks are marked (priceBlocks, below). (Until v3.1 a
+    // green band stood behind these three bars.)
     var best = null;
     for(var s0 = 0; s0 + 2 < n; s0++){
       if(items[s0].isPast) continue;
       var avg = (items[s0].snt + items[s0 + 1].snt + items[s0 + 2].snt) / 3;
       if(!best || avg < best.avg - 1e-9) best = { i: s0, avg: avg };
-    }
-    if(best){
-      var band = document.createElement('div');
-      band.className = 'price-band';
-      band.style.left = 'calc((100% + 3px) * ' + (best.i / n).toFixed(5) + ')';
-      band.style.width = 'calc((100% + 3px) * ' + (3 / n).toFixed(5) + ' - 3px)';
-      barsEl.insertBefore(band, barsEl.firstChild);
     }
     var bestEl = byId('price-best');
     if(bestEl){
@@ -5719,6 +5840,7 @@ function renderNps(data){
         var s = document.createElement('span');
         s.textContent = (idx - anchor) % labelEvery === 0 ? pad(x.date.getHours()) : '';
         if(x.isNow) s.className = 'now';
+        else if(inBlock(idx)) s.className = 'cheap';   // green + bold under a marked block
         axisEl.appendChild(s);
         axisSpans.push(s);
       });
@@ -5756,40 +5878,122 @@ function renderNps(data){
       var ab = axisEl.getBoundingClientRect();
       var labelled = axisSpans.filter(function(sp){ return !!sp.textContent; });
       [labelled[0], labelled[labelled.length - 1]].forEach(function(sp){
-        if(!sp || sp.className) return;                        // keep 'now' and 'homme'
+        if(!sp || sp.className === 'now' || sp.className === 'daystart') return;   // keep 'now' and 'homme'
         var rr = document.createRange(); rr.selectNodeContents(sp);
         var tb = rr.getBoundingClientRect();
         if(tb.width && (tb.right > ab.right + 1 || tb.left < ab.left - 31)) sp.textContent = '';   // 30 px gutter on the left
       });
     }
 
-    // Value tags (the iPad card's pair): the priciest hour ahead, and the
-    // hour now. Above the bar, or just inside its top where the bar
-    // reaches the top of the chart; kept inside the chart sideways. Where
-    // the two would overlap the one for now goes — 'Hetkel' says it.
+    // The cheap blocks: a green outline hugging each one's bars. Two blocks
+    // back to back (night 04–07, day 07–10) each give up 1.5px at the
+    // shared edge, so they read as two boxes, not one with a rule through it.
     var chartBox = barsEl.getBoundingClientRect();
-    function valueTag(k, cls){
+    var barBoxes = bars.map(function(b){ return b.getBoundingClientRect(); });
+    blocks.forEach(function(blk, b){
+      var lo = 0, hi = 0;
+      for(var bi = blk.idx; bi < blk.idx + PRICE_BLOCK_H; bi++){
+        lo = Math.min(lo, items[bi].snt); hi = Math.max(hi, items[bi].snt);
+      }
+      var loPct = (lo - bottom) / range * 100, hiPct = Math.max(zeroPct + 2, (hi - bottom) / range * 100);
+      if(lo < 0) loPct = Math.min(loPct, zeroPct - negMinPct);
+      var prev = blocks[b - 1], next = blocks[b + 1];
+      var trimL = prev && prev.idx + PRICE_BLOCK_H === blk.idx ? 1.5 : 0;
+      var trimR = next && blk.idx + PRICE_BLOCK_H === next.idx ? 1.5 : 0;
+      var box = document.createElement('div');
+      box.className = 'price-cheap';
+      box.style.left = 'calc((100% + 3px) * ' + (blk.idx / n).toFixed(5) + ' - ' + (2 - trimL) + 'px)';
+      box.style.width = 'calc((100% + 3px) * ' + (PRICE_BLOCK_H / n).toFixed(5) + ' + ' + (1 - trimL - trimR) + 'px)';
+      box.style.bottom = 'calc(' + loPct.toFixed(3) + '% - 2px)';
+      box.style.height = 'calc(' + (hiPct - loPct).toFixed(3) + '% + 4px)';
+      barsEl.insertBefore(box, barsEl.firstChild);
+      blk.box = box.getBoundingClientRect();
+      barBoxes.push(blk.box);
+    });
+
+    // Tags, placed one after another, none over another (the kiosk's
+    // tagBar): the block tags first (moon or sun + hours, over the middle
+    // bar of the block), then the priciest hour ahead, then the hour now.
+    // Each goes centred over its bar, or reaching right or left from it —
+    // whichever is clear of the tags already placed and has to rise least
+    // over taller bars and outlines it spans — always inside the chart;
+    // where none is clear it is dropped ('Hetkel' says the price now).
+    // A value tag on a bar reaching the chart's top goes just inside it.
+    var placed = [];
+    function hits(l, rr, tp, bt){
+      for(var p = 0; p < placed.length; p++){
+        var q = placed[p];
+        if(l < q.right + 3 && rr > q.left - 3 && tp < q.bottom && bt > q.top) return true;
+      }
+      return false;
+    }
+    function tagBar(idx, text, cls, icon, reach){
+      var bar = bars[idx];
+      if(!bar) return;
       var t = document.createElement('span');
       t.className = 'ptag ' + cls;
-      t.textContent = priceText(items[k].snt);
-      bars[k].appendChild(t);
-      var r = t.getBoundingClientRect();
-      if(!r.width) return t;
-      if(r.top < chartBox.top){ t.className += ' in'; r = t.getBoundingClientRect(); }
-      if(r.right > chartBox.right) t.style.marginLeft = (chartBox.right - r.right) + 'px';
-      else if(r.left < chartBox.left) t.style.marginLeft = (chartBox.left - r.left) + 'px';
-      return t;
-    }
-    var peakTag = peakIdx >= 0 ? valueTag(peakIdx, 'hi') : null;
-    if(nowIdx >= 0 && nowIdx !== peakIdx){
-      var nowTag = valueTag(nowIdx, 'at');
-      if(peakTag){
-        var a = peakTag.getBoundingClientRect(), b = nowTag.getBoundingClientRect();
-        if(a.width && b.width && a.left < b.right + 2 && b.left < a.right + 2 && a.top < b.bottom + 2 && b.top < a.bottom + 2){
-          nowTag.parentNode.removeChild(nowTag);
+      if(icon) t.appendChild(icon);
+      t.appendChild(document.createTextNode(text));
+      bar.appendChild(t);
+      var r0 = t.getBoundingClientRect();
+      if(!r0.width) return;                      // not laid out (page hidden)
+      var inside = false;
+      if(!icon && r0.top < chartBox.top){ t.className += ' in'; inside = true; r0 = t.getBoundingClientRect(); }
+      var half = (r0.width - barBoxes[idx].width) / 2, best = null;
+      (reach || [0, 1, -1]).forEach(function(side){
+        var dx = side * half;
+        var l = r0.left + dx, rr = r0.right + dx;
+        if(rr > chartBox.right){ l -= rr - chartBox.right; rr = chartBox.right; }
+        if(l < chartBox.left){ rr += chartBox.left - l; l = chartBox.left; }
+        var lift = 0;
+        if(!inside){
+          var clear = r0.bottom;
+          barBoxes.forEach(function(bb){
+            if(bb.right > l && bb.left < rr && bb.top - 1 < clear) clear = bb.top - 1;
+          });
+          lift = Math.max(0, Math.min(r0.bottom - clear, r0.top - chartBox.top));
         }
-      }
+        if(hits(l, rr, r0.top - lift, r0.bottom - lift)) return;
+        if(!best || lift < best.lift - 0.5) best = { dx: l - r0.left, lift: lift };
+      });
+      if(!best){ bar.removeChild(t); return null; }
+      if(best.dx) t.style.marginLeft = best.dx + 'px';
+      if(best.lift) t.style.marginBottom = (3 + best.lift) + 'px';
+      var r = t.getBoundingClientRect();
+      if(hits(r.left, r.right, r.top, r.bottom)){ bar.removeChild(t); return null; }
+      placed.push(r);
+      return r;
     }
+    // A block's tag does not reach towards the other block when they are
+    // less than a block apart (it would stand over the wrong outline), and
+    // back to back it is not centred either: the sooner one's reaches left,
+    // the later one's right, side by side.
+    blocks.forEach(function(blk, b){
+      var prev = blocks[b - 1], next = blocks[b + 1];
+      var gapL = prev ? blk.idx - prev.idx - PRICE_BLOCK_H : Infinity;
+      var gapR = next ? next.idx - blk.idx - PRICE_BLOCK_H : Infinity;
+      var reach = [0, 1, -1].filter(function(side){
+        if(side === 0) return gapL > 0 && gapR > 0;
+        return (side > 0 ? gapR : gapL) >= PRICE_BLOCK_H;
+      });
+      var r = tagBar(blk.idx + 1, cheapBlockText(items, blk.idx), 'lo', priceBlockIcon(blk.kind), reach);
+      // A phone bar is narrower than the tag, so the tag often has to rise
+      // over the block's taller neighbours: a thin green stem then ties it
+      // to its outline (down the middle bar, where nothing else stands).
+      var mid = barBoxes[blk.idx + 1];
+      if(r && blk.box && blk.box.top - r.bottom > 4 && mid){
+        var stem = document.createElement('div');
+        stem.className = 'price-stem';
+        var sx = mid.left + mid.width / 2 - chartBox.left;
+        stem.style.left = (sx - 0.5).toFixed(1) + 'px';
+        stem.style.top = (r.bottom - chartBox.top).toFixed(1) + 'px';
+        stem.style.height = (blk.box.top - r.bottom).toFixed(1) + 'px';
+        barsEl.insertBefore(stem, barsEl.firstChild);
+        placed.push({ left: chartBox.left + sx - 0.5, right: chartBox.left + sx + 0.5, top: r.bottom, bottom: blk.box.top });
+      }
+    });
+    if(peakIdx >= 0 && !inBlock(peakIdx)) tagBar(peakIdx, priceText(items[peakIdx].snt), 'hi');
+    if(nowIdx >= 0 && nowIdx !== peakIdx) tagBar(nowIdx, priceText(items[nowIdx].snt), 'at');
 
 
     // Current price (big).

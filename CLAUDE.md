@@ -41,7 +41,7 @@ All in Estonian. Since v3.0.0 (2026-09-30) the app is **five full-screen pages s
 2. **Radar** (`#p-radar`) — Leaflet map filling the page (satellite / MAP), sun and moon arcs + wind arrow overlay, legend, presets 10 km / 80 km / EE inside the map. **One-finger drag is off until 'Liiguta'** (so page swipes never pan the map); 'Valmis', leaving the page or 60 s idle snaps it back to Madise. Plays only while this page is shown. Play/scrubber/status + Satelliit ↗ / Pilvisus ↗ at the bottom.
 3. **24 h** (`#p-24h`) — readout panel for the tapped hour ('Praegu' by default), temperature bars + 'tundub kui' line, rain row (% / mm toggle; always shows its bars), wind with gust whiskers and arrows, one shared hour axis, a midnight divider with 'homme'.
 4. **Nädal** (`#p-nadal`) — the 7 days as rows (weekday + date, icon, rain mm and %, a min–max range bar on a weekly scale, wind); tap a row → the **day sheet** (bottom sheet, swipe between days; Android Back closes it). Päike and Kuu below.
-5. **Hind** (`#p-hind`) — electricity price chart (3 past hours + everything ahead, cheapest 3 h window, today/tomorrow min–max, midnight divider, value tags, negatives below zero); Õietolm + Virmalised as one line each while quiet, expanding when something happens; **Andmed**: per-source ages, '↻ Uuenda kõik', two-tap '⟲ Tühjenda vahemälu' (refuses offline), build stamp.
+5. **Hind** (`#p-hind`) — electricity price chart (3 past hours + everything ahead, 'Odavaim 3 h' line, the cheap night (☾) and day (☀) blocks outlined and tagged, today/tomorrow min–max, midnight divider, value tags, negatives below zero); Õietolm + Virmalised as one line each while quiet, expanding when something happens; **Andmed**: per-source ages, '↻ Uuenda kõik', two-tap '⟲ Tühjenda vahemälu' (refuses offline), build stamp.
 
 **Rain rule (owner, 2026-09-30):** "real rain" = an hour with ≥ 0.3 mm/h or ≥ 50 % probability. One shared outlook (`rainOutlook`/`isRealRainSlot`) feeds the verdict line, the 'Sadu:' countdown and the 24 h header, so they can't disagree. `RAIN_MIN_MM = 0.5` still governs icons and the 7-day amounts.
 **Colours:** figures are neutral, blue ≤ 0°, warm ≥ 25° (`tempTone`); temperature BARS keep the TEMP_STOPS ramp (blue → green → amber → red); amber is not used for good news. **No bigger fonts** than before the redesign (owner's rule — check before any change).
@@ -239,6 +239,8 @@ print('orphans:', sorted(refs - ids))"
 
 ## Current state
 
+**2026-12-09:** v3.2.0 — the price chart marks a cheap night block and a cheap day block (ported from the kiosk's v1.7.0, plus a 15 % threshold). Committed, **not yet deployed or pushed**.
+
 **2026-12-07:** v3.1.0 — also served from the VPS at a private address (see the top of this file). GitHub Pages still serves the same build for phones that have not re-installed yet.
 
 **2026-09-30:** v3.0.0 — the five-page swipe redesign is live on top of the v2.0.0 audit fixes (see What the app shows and Recent changes). Everything below this paragraph describes the pre-redesign history.
@@ -246,6 +248,44 @@ print('orphans:', sorted(refs - ids))"
 **Status:** `index.html` is now a fully-external redesign (`redesign_90`, `6a67369`) replacing the prior in-repo Preset 11 build. The visual system, CSS architecture, and likely much of the JS has been rewritten by Indrek outside this repo (filename pattern `~/Downloads/madise-redesign{N}.html` or `~/Downloads/madise-redesign_{N}.html` — both numbering styles in use). As of 2026-05-31 the JS render layer **has** been read/edited (icon + rain-threshold work, see below) — confirmed the file is a fully functional app (~4150 lines, single main `<script>` block). Key render fns: `currentSkyText`, `weatherCodeToSVG`, `skyIconSVG`, `renderPrecipTypes`, `renderDaily`. `renderHourly` is an **empty stub** ("hourly-strip removed — now bar charts in forecast-card"), so the hourly weather-symbol surface is the 3-hourly **precip-type row** (`renderPrecipTypes`). **2026-05-31/06-01:** added a tappable **7-day → day-detail bottom sheet** (`openDaySheet`/`_buildDayPanel`/`_hourSliceForDay`/`_wireSparkTap`, `WX_LAST` global) — see Recent changes — plus precip-aware icons (`skyIconSVG` + `RAIN_MIN_MM`) and the Erik Flowers glyph set. HEAD `fb0fc0e`. The old CSS-class conventions (`.wx-cond-line`, `.wx-meta`, `.card-hero`, `--label-col`) are stale; the CSS layer is still un-audited. The prior in-repo build is preserved at `indexvana.html` on remote (created via the GitHub web UI as a backup before the swap to `redesign3`). Live: https://indrekraag.github.io/weatherapp2/
 
 A local `python3 -m http.server 8123` runs persistently in `~/wa2/` for phone preview — when on regular WiFi the iPhone reaches the Mac at `http://192.168.1.209:8123` (Mac LAN IP), not the hotspot-only `172.20.10.8`.
+
+## Recent changes (2026-12-09 — cheap night and day blocks on the price chart, v3.2.0)
+
+Ported from the iPad kiosk (wa1 v1.7.0, `bf0f849`), fitted to this build's
+own price chart (`renderNps`):
+
+- **Night block** = the cheapest 3 consecutive whole hours wholly inside
+  23:00–07:00 (may cross midnight); **day block** = the same inside
+  07:00–23:00. All three hours still to come (not the hour under way),
+  numeric, contiguous; the earlier on a tie; none if no such block is left
+  (`cheapestPriceBlock`, `priceBlockKind`, `priceBlocks`).
+- **15 % threshold** (`PRICE_BLOCK_MIN_SAVING = 0.15`): a block is marked only
+  if its mean ≤ chart mean − 15 % × |chart mean|, the chart mean being every
+  hour on the chart with a numeric price, past ones included
+  (`priceChartMean`, `priceBlockWorthIt`). Flat days mark nothing.
+- Each marked block: a **green outline** (`.price-cheap`) round its bars, a
+  green **tag above them** with an inline-SVG crescent moon or sun and the
+  hours (`☾ 02–05`, `☀ 13–16`; `priceBlockIcon`, `cheapBlockText` — the end
+  hour from epoch time, so DST nights read right), and the **hour labels
+  under it green and bold** (`.price-axis > span.cheap`; only labels already
+  shown). A phone bar is narrower than the tag, so a tag often rises over the
+  block's taller neighbours; a thin green **stem** (`.price-stem`) then ties
+  it to its outline.
+- `PRICE_BLOCK_MODE = 'both' | 'any'` ('any': one block, the cheapest
+  anywhere, no icon if it straddles 07 or 23).
+- **The green band behind the cheapest 3 h is gone** (it would double-mark);
+  the 'Odavaim 3 h: … · keskm. …' line over the chart stays as it was.
+- **Tags no longer overlap:** the kiosk's `tagBar` placement with a `placed`
+  list — block tags first, then the priciest hour ahead (coral; kept), then
+  the hour now; each tries centred / reaching right / reaching left, inside
+  the chart, and is dropped only if all three collide. Back-to-back blocks
+  (04–07 + 07–10) are two boxes, their tags reaching outwards. Before, the
+  now-tag was simply dropped whenever it touched the peak tag.
+- Checked: ES5 parse of both scripts (acorn); 12 scripted unit checks of the
+  block picking + threshold (no test harness in this repo); headless
+  Chromium at 390 × 844 and 360 × 800 for four cases (both blocks,
+  back-to-back, flat, one left): no tag overlaps, nothing outside the card,
+  card and chart heights unchanged, no new console errors.
 
 ## Recent changes (2026-12-07 — served from the VPS, v3.1.0)
 
