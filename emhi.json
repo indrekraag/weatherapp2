@@ -1,8 +1,8 @@
 {
   "source": "EMHI / Estonian Weather Service",
   "source_url": "https://www.ilmateenistus.ee/ilma_andmed/xml/observations.php",
-  "observation_time": "2026-12-26T10:55:47+00:00",
-  "fetched_at": "2026-12-26T10:55:48.072777+00:00",
+  "observation_time": "2026-12-26T16:44:14+00:00",
+  "fetched_at": "2026-12-26T16:44:14.385610+00:00",
   "stations": {
     "26124": {
       "name": "Lääne-Nigula",
@@ -10,14 +10,14 @@
       "latitude": 58.951083333359826,
       "longitude": 23.81566666709052,
       "phenomenon": "Light rain",
-      "visibility": 2.0,
+      "visibility": 4.0,
       "precipitations": 0.1,
-      "airpressure": 1021.4,
-      "relativehumidity": 99.4,
-      "airtemperature": 5.1,
-      "winddirection": 199.0,
-      "windspeed": 4.5,
-      "windspeedmax": 6.0,
+      "airpressure": 1018.7,
+      "relativehumidity": 98.5,
+      "airtemperature": 5.2,
+      "winddirection": 201.0,
+      "windspeed": 6.7,
+      "windspeedmax": 8.9,
       "waterlevel": null,
       "waterlevel_eh2000": null,
       "watertemperature": null,
@@ -32,22 +32,32 @@
       "longitude": 23.55527777777778,
       "phenomenon": null,
       "visibility": null,
-      "precipitations": 0.1,
-      "airpressure": 1021.3,
-      "relativehumidity": 99.5,
-      "airtemperature": 5.4,
-      "winddirection": 200.0,
+      "precipitations": 0.0,
+      "airpressure": 1018.4,
+      "relativehumidity": 99.6,
+      "airtemperature": 5.1,
+      "winddirection": 186.0,
       "windspeed": 3.7,
-      "windspeedmax": 6.5,
+      "windspeedmax": 6.9,
       "waterlevel": null,
       "waterlevel_eh2000": null,
       "watertemperature": null,
       "uvindex": 0.0,
       "sunshineduration": null,
-      "globalradiation": 22.658
+      "globalradiation": -2.587
     }
   },
-  "warnings": [],
+  "warnings": [
+    {
+      "event": "Wind Level 1",
+      "severity": "Moderate",
+      "areaDesc": "Lääne county",
+      "onset": "2026-12-27T09:00:00+00:00",
+      "expires": "2026-12-27T20:00:00+00:00",
+      "urgency": "Expected",
+      "certainty": "Likely"
+    }
+  ],
   "warnings_ok": true,
   "warnings_source": "MeteoAlarm / Estonian Environment Agency CAP feed",
   "warnings_target_counties": [
